@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hoopline — Στατιστικά Μπάσκετ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans+Condensed:wght@600;800&family=Fira+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: courtside scorer's table — calm, big targets, one thing at a time
+   IDEA: a scoreboard that never leaves the screen + a scorer's console grouped like the game (shots, boards, defence)
+   PICTURE: the console: player strip, large grouped pads, possession banner
+   COLOUR and TYPE: charcoal board, white sheet, basketball orange; green made / red missed; Fira Sans Condensed figures
+   LAYOUT: sticky score bar, side tabs on desktop, bottom tab bar on phones; cards before tables */
+:root{--cf:"Fira Sans Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;--bf:"Fira Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--ink:light-dark(#16171a,#eceef1);--mut:light-dark(#5f636b,#9da1aa);--line:light-dark(#e4e5e8,#2a2c31);--card:light-dark(#f6f6f7,#1a1c20);--sb:#17181b;--or:#f26a1b;--or2:light-dark(#c24f0d,#ff8a47);--gr:light-dark(#178048,#4cc37f);--grb:light-dark(#e8f6ee,#15271d);--rd:light-dark(#c3322b,#ff6b63);--rdb:light-dark(#fdeeed,#2b1716)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--bf);overflow-x:clip}
+h2,h3,.fig{font-family:var(--cf)}
+h2{font-size:28px;line-height:1.1;margin:0 0 16px}h3{font-size:20px;margin:28px 0 12px}
+select,input,textarea,button{font:inherit;font-size:16px;color:inherit}
+select,input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-height:46px}
+button{min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:8px 14px;cursor:pointer;font-weight:500}
+button:hover{border-color:var(--mut)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.pri{background:var(--or);border-color:var(--or);color:#fff;font-weight:600}.pri:hover{background:#d95a10}
+.warn{color:var(--rd)}
+.note{font-size:14px;color:var(--mut)}
+
+/* score bar */
+.top{position:sticky;top:0;z-index:5;background:var(--sb);color:#f3f3f3;padding:10px max(3vw,12px);display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between}
+.top select{background:#26282d;border-color:#3a3c42;color:#fff;min-height:40px;padding:6px 10px;max-width:min(320px,60vw)}
+.board{display:flex;align-items:center;gap:14px;font-family:var(--cf)}
+.board .t{font-size:14px;color:#b5b8be;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board b{font-size:clamp(32px,6vw,44px);line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.board .us b{color:var(--or)}.board .sep{color:#666;font-size:24px}
+.board .side{display:flex;align-items:center;gap:8px}
+
+/* shell */
+.shell{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:calc(100vh - 64px)}
+nav{border-right:1px solid var(--line);padding:16px 10px;display:grid;align-content:start;gap:4px;position:sticky;top:64px;height:calc(100vh - 64px)}
+nav a{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:500}
+nav a svg{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav a:hover{background:var(--card)}nav a.on{background:var(--or);color:#fff}
+main{padding:clamp(16px,3vw,32px);max-width:1240px;width:100%}
+@media(max-width:760px){
+ .shell{grid-template-columns:minmax(0,1fr)}
+ nav{position:fixed;bottom:0;left:0;right:0;top:auto;height:auto;z-index:6;display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);background:var(--bg)}
+ nav a{flex-direction:column;gap:2px;font-size:11px;line-height:1.15;padding:6px 1px;text-align:center}
+ nav a.on{background:none;color:var(--or2)}
+ main{padding-bottom:96px}
+}
+
+/* live */
+.banner{border-radius:12px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px;border:1px solid var(--line);background:var(--card)}
+.banner.ours{background:var(--rdb);border-color:var(--rd)}.banner.theirs{background:var(--grb);border-color:var(--gr)}
+.banner strong{font-size:16px}.banner .seg{display:flex;gap:4px;flex-wrap:wrap}
+.banner .seg button{min-height:38px;padding:4px 10px;font-size:14px;background:var(--bg)}
+.banner .seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.pl{flex:none;scroll-snap-align:start;width:96px;min-height:92px;display:grid;justify-items:center;align-content:center;gap:2px;padding:8px 6px;text-align:center}
+.pl .n{font:800 30px/1 var(--cf);color:var(--or2)}
+.pl .nm{font-size:13px;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .s{font-size:12px;color:var(--mut)}
+.pl.on{background:var(--or);border-color:var(--or);color:#fff}.pl.on .n,.pl.on .s{color:#fff}
+.pl{width:108px}.pl.f4{border-color:var(--or);border-width:2px}.pl.out{opacity:.55;border-color:var(--rd);border-style:dashed}.pl.out .s{color:var(--rd)}
+.qt{width:auto;min-width:min(100%,420px)}.qt td:first-child{font-weight:600}
+@media print{.top,nav,.fab,.toast,details,.toggle,.noprint{display:none!important}.shell{display:block}main{padding:0;max-width:none}body{background:#fff;color:#000;font-size:12px}.card,.pc{break-inside:avoid}.pgrid{grid-template-columns:repeat(3,1fr)}}
+.cur{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;margin:14px 0 10px;font-size:15px}
+.cur b{font:800 22px var(--cf)}.cur span{color:var(--mut)}
+.grp{margin-top:14px}.grp>p{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--mut)}
+.shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.shot{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px;background:var(--card)}
+.shot h4{margin:0;display:flex;justify-content:space-between;font:800 20px var(--cf)}
+.shot h4 small{font:500 13px var(--bf);color:var(--mut);align-self:center}
+.shot div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.shot button{min-height:60px;font-size:22px;font-weight:700}
+.mk{background:var(--grb);border-color:var(--gr);color:var(--gr)}.ms{background:var(--rdb);border-color:var(--rd);color:var(--rd)}
+.acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.acts button{min-height:58px;font-weight:600}
+.acts .bad{color:var(--rd)}
+.opp{background:var(--sb);color:#fff;border-radius:14px;padding:14px;margin-top:18px}
+.opp p{margin:0 0 8px;font-size:14px;color:#b5b8be;font-weight:600}
+.opp .acts button{background:#26282d;border-color:#3a3c42;color:#fff}
+.side2{display:grid;gap:14px;align-content:start}
+.live{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px}
+@media(max-width:1060px){.live{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.banner{padding:8px 10px;gap:6px}.banner strong{font-size:14px;flex:1 1 100%}.banner .seg{flex:1 1 100%}.banner .seg button{flex:1;min-height:40px;padding:4px 6px;font-size:13px}}
+@media(max-width:520px){.shots{grid-template-columns:minmax(0,1fr)}.shot{grid-template-columns:5em 1fr;align-items:center}.shot h4{display:block}.shot h4 small{display:block}}
+.fab{position:fixed;right:18px;bottom:22px;z-index:7;box-shadow:0 6px 20px #0004;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;padding:10px 18px}
+@media(max-width:760px){.fab{bottom:84px}}
+
+/* cards & numbers */
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h4{margin:0 0 10px;font-size:15px;color:var(--mut);font-weight:600}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.big{display:flex;flex-wrap:wrap;gap:14px 26px}
+.big div{display:grid}.big b{font:800 clamp(28px,4vw,36px)/1.05 var(--cf);font-variant-numeric:tabular-nums}.big small{font-size:13px;color:var(--mut)}
+.mb{display:grid;grid-template-columns:4.5em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;margin:7px 0}
+.mb .tr{height:12px;background:var(--line);border-radius:6px;overflow:hidden}.mb i{display:block;height:100%;background:var(--or)}
+.mb em{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap}.mb em b{font-weight:700}
+.g{color:var(--gr)}.r{color:var(--rd)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.pc header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.pc header .n{font:800 28px/1 var(--cf);color:var(--or2);min-width:1.4em}
+.pc header .nm{font-weight:600;line-height:1.2}
+.pc header .pir{margin-left:auto;text-align:center;background:var(--or);color:#fff;border-radius:10px;padding:4px 10px;font:800 22px/1 var(--cf)}
+.pc header .pir small{display:block;font:500 11px var(--bf);opacity:.9}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;text-align:center}
+.mini div{background:var(--bg);border-radius:8px;padding:6px 2px}.mini b{display:block;font:800 19px var(--cf)}.mini small{font-size:12px;color:var(--mut)}
+.toggle{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.toggle button{border:0;border-radius:0;min-height:40px;background:none}.toggle button.on{background:var(--ink);color:var(--bg)}
+.hrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+
+/* tables, forms */
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--mut);background:var(--card);font-size:13px}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--bg)}th:first-child{background:var(--card)}
+tfoot td{font-weight:700;background:var(--card)}
+td.hl{font-weight:700;color:var(--or2)}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--card)}
+.inp td{padding:3px}.inp input{width:60px;min-height:40px;padding:4px 6px;text-align:right}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.row label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.log{list-style:none;margin:0;padding:0;font-size:14px;max-height:300px;overflow:auto}
+.log li{padding:7px 0;border-bottom:1px solid var(--line);display:flex;gap:8px}.log li span{color:var(--mut);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+textarea{width:100%;min-height:150px;font:13px/1.4 ui-monospace,monospace}
+.toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;font-weight:500}
+.toast.show{opacity:1}
+/* court & xP */
+.cw{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:start}
+@media(max-width:900px){.cw{grid-template-columns:minmax(0,1fr)}}
+.court{width:100%;aspect-ratio:150/105;display:block;border-radius:12px;cursor:crosshair;touch-action:manipulation;border:1px solid var(--line)}
+.court .fl{fill:light-dark(#ecc996,#3a2b1c)}.court .pt{fill:light-dark(#f4a46a,#5a3417)}
+.court .ln{fill:none;stroke:light-dark(#ffffff,#d9c3a4);stroke-width:.7}
+.court .rim{fill:none;stroke:var(--or);stroke-width:.9}
+.sh{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px}
+.sh .rw{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.sh .rw>span{font-size:13px;color:var(--mut);width:4.2em}
+.ck{min-height:40px;padding:4px 12px;font-size:14px;background:var(--bg)}
+.ck.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ck.tu.on{background:var(--or);border-color:var(--or);color:#fff}.ck.to.on{background:#3d5afe;border-color:#3d5afe;color:#fff}
+.info{font:800 20px var(--cf)}.info small{font:500 14px var(--bf);color:var(--mut)}
+.res{display:grid;grid-template-columns:1fr 1fr;gap:8px}.res button{min-height:62px;font-size:18px;font-weight:700}
+.quick{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 100%}.quick button{min-height:38px;font-size:13px;padding:4px 10px}
+.prob{display:flex;height:42px;border-radius:10px;overflow:hidden;font:700 16px var(--cf);color:#fff}
+.prob div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.leg{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:14px;color:var(--mut);margin-top:6px}
+.filt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.filt select{min-height:42px}
+.chart2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.chart2{grid-template-columns:minmax(0,1fr)}}
+.lgd{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:6px}
+/* help */
+.qs{padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;counter-reset:st}
+.qs li{list-style:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 14px 56px;position:relative;counter-increment:st}
+.qs li::before{content:counter(st);position:absolute;left:14px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--or);color:#fff;font:800 18px/30px var(--cf);text-align:center}
+.qs b{display:block;margin-bottom:2px}.qs a{color:var(--or2);font-weight:600}
+.hp{border:1px solid var(--line);border-radius:14px;margin-top:10px;background:var(--bg)}
+.hp summary{padding:12px 16px;font-size:17px}.hp[open] summary{border-bottom:1px solid var(--line)}
+.hp .bd{padding:6px 18px 14px}.hp ol,.hp ul{padding-left:20px;margin:8px 0}.hp li{margin:6px 0}
+.kb{display:inline-block;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 7px;font-size:14px;font-weight:600;white-space:nowrap}
+.kb.o{background:var(--or);color:#fff;border-color:var(--or)}.kb.g{background:var(--grb);color:var(--gr);border-color:var(--gr)}.kb.r{background:var(--rdb);color:var(--rd);border-color:var(--rd)}
+.tip{border-left:4px solid var(--or);background:var(--card);padding:10px 14px;border-radius:0 10px 10px 0;margin:10px 0;font-size:15px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top">
+  <select id="gsel" aria-label="Αγώνας"></select>
+  <div class="board" id="board"></div>
+</div>
+<div class="shell">
+  <nav id="nav">
+    <a href="#live"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 2.8 3 10 0 12.8M18.4 5.6c-3 2.8-3 10 0 12.8"/></svg>Live</a>
+    <a href="#box"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>Αγώνας</a>
+    <a href="#season"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Σεζόν</a>
+    <a href="#roster"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.5 3.6 5.2"/></svg>Ρόστερ</a>
+    <a href="#shots"><svg viewBox="0 0 24 24"><path d="M3 4h18M7 4v5a5 5 0 0 0 10 0V4"/><circle cx="7" cy="16" r="1.6"/><circle cx="13" cy="19" r="1.6"/><circle cx="17" cy="14" r="1.6"/></svg>Σουτ & xP</a>
+    <a href="#help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9M12 17.2v.1"/></svg>Οδηγίες</a>
+    <a href="#data"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Δεδομένα</a>
+  </nav>
+  <main id="view"></main>
+</div>
+<button class="fab" id="fab" hidden>↶ Αναίρεση</button>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const KEY='hoopstats-v1';
+const F=['min','p2m','p2a','p3m','p3a','ftm','fta','oreb','dreb','ast','stl','tov','blk','blka','pf','fd'];
+const FL={min:'Λεπτά',p2m:'2Π ευστ.',p2a:'2Π προσπ.',p3m:'3Π ευστ.',p3a:'3Π προσπ.',ftm:'Βολές ευστ.',fta:'Βολές προσπ.',oreb:'Επ. ριμπ.',dreb:'Αμ. ριμπ.',ast:'Ασίστ',stl:'Κλεψ.',tov:'Λάθη',blk:'Κοψ.',blka:'Κοψ. δεχτ.',pf:'Φάουλ',fd:'Φάουλ κερδ.'};
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const blank=()=>Object.fromEntries(F.map(k=>[k,0]));
+const pct=(m,a)=>a?Math.round(100*m/a)+'%':'—';
+const pv=(m,a)=>a?100*m/a:0;
+const f1=x=>isFinite(x)?(Math.round(x*10)/10).toFixed(1):'—';
+let S,undo=[];
+
+function sample(){
+  const names=[[4,'Παπαδόπουλος Ν.'],[7,'Γεωργίου Κ.'],[9,'Δημητρίου Α.'],[11,'Νικολάου Σ.'],[14,'Βασιλείου Μ.'],[21,'Ιωάννου Π.'],[23,'Κωνσταντίνου Λ.'],[33,'Αλεξίου Θ.']];
+  const players=names.map(([num,name])=>({id:uid(),num,name}));
+  const rows=[[32,4,7,2,5,3,4,1,3,7,2,2,0,0,2,3],[28,5,9,1,4,4,5,2,4,2,1,3,1,1,3,2],[30,3,6,3,7,2,2,0,2,4,2,1,0,0,2,1],[24,6,8,0,0,1,3,3,5,1,0,2,2,0,4,3],[20,2,5,1,3,0,0,1,2,3,1,1,0,1,1,0],[18,1,3,2,4,2,2,0,1,1,0,2,0,0,2,1],[26,4,6,0,1,3,6,4,6,0,1,1,3,0,3,4],[22,2,4,1,2,1,2,1,3,2,1,1,0,0,1,1]];
+  const g={id:uid(),date:'2026-11-29',opp:'Αστέρας',oppPts:71,oppTO:14,ptsOffTO:17,ptsAllowedOffTO:12,flag:'',stats:{},log:[]};
+  players.forEach((p,i)=>g.stats[p.id]=Object.fromEntries(F.map((k,j)=>[k,rows[i][j]])));
+  return {team:'Η ομάδα μου',players,games:[g],cur:g.id,sel:players[0].id,sample:true,boxView:'cards'};
+}
+function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return sample()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+S=load();
+/* ---------- xP μοντέλο & γήπεδο (FIBA, μέτρα) ---------- */
+const BX=7.5,BY=1.575;
+const dist=(x,y)=>Math.hypot(x-BX,y-BY);
+const is3At=(x,y)=>y<=2.99?(x<0.9||x>14.1):dist(x,y)>6.75;
+function zone(s){if(s.x==null)return 'Χωρίς σημείο';const d=dist(s.x,s.y);if(!s.is3){if(d<=1.25)return 'Κάτω από το καλάθι';if(s.x>=5.05&&s.x<=9.95&&s.y<=5.8)return 'Ρακέτα';return 'Μέση απόσταση'}return s.y<=2.99?'Τρίποντο γωνία':'Τρίποντο κορυφή'}
+const ZONES=['Κάτω από το καλάθι','Ρακέτα','Μέση απόσταση','Τρίποντο γωνία','Τρίποντο κορυφή','Χωρίς σημείο'];
+function pMake(s){
+  if(s.x==null)return s.is3?.34:.50;
+  const d=dist(s.x,s.y);let p;
+  if(s.is3)p=s.y<=2.99?.39:Math.max(.05,.36-.04*Math.max(0,d-7.2));
+  else{const T=[[0,.64],[1.25,.58],[3,.43],[5,.40],[7,.38]];p=T[T.length-1][1];for(let i=1;i<T.length;i++)if(d<=T[i][0]){const[a,pa]=T[i-1],[b,pb]=T[i];p=pa+(pb-pa)*(d-a)/(b-a);break}}
+  if(s.type==='rim'&&d<=1.5)p+=.05;if(s.type==='jump'&&d<=1.25)p-=.08;if(s.type==='float')p-=.02;
+  if(s.cont==='open')p+=.05;else p-=.04;
+  if(s.sit==='fast')p+=d<3?.07:.02;if(s.sit==='put')p+=.03;
+  return Math.min(.95,Math.max(.02,p));
+}
+const xP=s=>pMake(s)*(s.is3?3:2);
+const fc=v=>(Math.round(v*10)/10).toFixed(1).replace('.',',');
+function courtSVG(shots,pend,hi){
+  let g='<rect class="fl" width="150" height="105"/><rect class="pt" x="50.5" y="0" width="49" height="58"/>';
+  g+='<rect class="ln" x=".5" y=".5" width="149" height="104.5"/><rect class="ln" x="50.5" y="0" width="49" height="58"/>';
+  g+='<path class="ln" d="M57 58 A18 18 0 0 0 93 58"/><path class="ln" d="M57 58 A18 18 0 0 1 93 58" stroke-dasharray="2 2"/>';
+  g+='<path class="ln" d="M9 0 V29.9 A67.5 67.5 0 0 0 141 29.9 V0"/><path class="ln" d="M62.5 15.75 A12.5 12.5 0 0 0 87.5 15.75"/>';
+  g+='<line class="ln" x1="66" y1="12" x2="84" y2="12" style="stroke-width:1.2"/><circle class="rim" cx="75" cy="15.75" r="2.25"/>';
+  for(const s of shots){if(s.x==null)continue;const X=s.x*10,Y=s.y*10,c=s.team==='opp'?'#3d5afe':'var(--or)',op=hi&&hi!==s.pid?.25:1;
+    g+=s.made?`<circle cx="${X}" cy="${Y}" r="2.6" fill="${c}" stroke="#fff" stroke-width=".6" opacity="${op}"/>`:`<path d="M${X-2} ${Y-2}L${X+2} ${Y+2}M${X+2} ${Y-2}L${X-2} ${Y+2}" stroke="${c}" stroke-width="1.1" opacity="${op}"/>`}
+  if(pend)g+=`<circle cx="${pend.x*10}" cy="${pend.y*10}" r="4.5" fill="none" stroke="#111" stroke-width=".8" stroke-dasharray="1.5 1"/><circle cx="${pend.x*10}" cy="${pend.y*10}" r="1" fill="#111"/>`;
+  return g;
+}
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function sampleShots(g){
+  const r=rng(7),out=[];
+  const loc=want=>{for(let i=0;i<400;i++){const x=.3+r()*14.4,y=.2+r()*9.5,s={x:+x.toFixed(2),y:+y.toFixed(2)};s.is3=is3At(x,y);if(zone(s)===want)return s}return {x:7.5,y:2,is3:false}};
+  const make=(team,pid,m,a,three)=>{const ms=Array.from({length:a},(_,i)=>i<m).sort(()=>r()-.5);ms.forEach(made=>{const z=three?(r()<.3?'Τρίποντο γωνία':'Τρίποντο κορυφή'):(()=>{const u=r();return u<.42?'Κάτω από το καλάθι':u<.67?'Ρακέτα':'Μέση απόσταση'})();const l=loc(z);out.push({id:uid(),team,pid,...l,made,type:z==='Κάτω από το καλάθι'?'rim':z==='Ρακέτα'&&r()<.5?'float':'jump',cont:r()<.45?'open':'cont',sit:r()<.15?'fast':r()<.15?'put':'set',q:1+Math.floor(r()*4)})})};
+  for(const[pid,s]of Object.entries(g.stats)){make('us',pid,s.p2m,s.p2a,false);make('us',pid,s.p3m,s.p3a,true)}
+  make('opp',null,22,40,false);make('opp',null,7,22,true);
+  return out;
+}
+S.games.forEach(g=>{if(S.sample&&!g.shots)g.shots=sampleShots(g)});
+S.sh=S.sh||{team:'us',type:'jump',cont:'cont',sit:'set'};
+let pend=null;
+
+const G=()=>S.games.find(g=>g.id===S.cur);
+const ps=(g,id)=>g.stats[id]||(g.stats[id]=blank());
+const act=()=>S.players.filter(p=>!p.gone).sort((a,b)=>a.num-b.num);
+const pName=id=>{const p=S.players.find(x=>x.id===id);return p?p.name:'Πρώην παίκτης'};
+const pNum=id=>{const p=S.players.find(x=>x.id===id);return p?p.num:''};
+
+function calc(s){
+  const fgm=s.p2m+s.p3m,fga=s.p2a+s.p3a,pts=2*s.p2m+3*s.p3m+s.ftm,reb=s.oreb+s.dreb;
+  const pir=pts+reb+s.ast+s.stl+s.blk+s.fd-((fga-fgm)+(s.fta-s.ftm)+s.tov+s.blka+s.pf);
+  const poss=fga+0.44*s.fta-s.oreb+s.tov;
+  return {...s,fgm,fga,pts,reb,pir,poss,efg:fga?(fgm+0.5*s.p3m)/fga:NaN,ts:(fga+0.44*s.fta)?pts/(2*(fga+0.44*s.fta)):NaN};
+}
+const sum=list=>{const t=blank();list.forEach(s=>F.forEach(k=>t[k]+=+s[k]||0));return t};
+const astTo=(a,t)=>t?(a/t).toFixed(2):(a?'∞':'—');
+const played=s=>F.some(k=>s[k]>0);
+const gTot=g=>calc(sum(Object.values(g.stats)));
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1400)}
+
+function header(){
+  const g=G();
+  $('#gsel').innerHTML=S.games.length?S.games.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<option value="${esc(x.id)}" ${x.id===S.cur?'selected':''}>${esc(x.date.split('-').reverse().join('/'))} · ${esc(x.opp)}</option>`).join(''):'<option>Κανένας αγώνας</option>';
+  $('#board').innerHTML=g?`<div class="side us"><span class="t">${esc(S.team)}</span><b>${gTot(g).pts}</b></div><span class="sep">:</span><div class="side"><b>${g.oppPts}</b><span class="t">${esc(g.opp)}</span></div>`:'';
+}
+
+/* ---------- shared pieces ---------- */
+const mb=(l,m,a)=>`<div class="mb"><span>${l}</span><span class="tr"><i style="width:${pv(m,a)}%"></i></span><em><b>${pct(m,a)}</b> <span class="note">${m}/${a}</span></em></div>`;
+function teamGroups(t,o){
+  const per=o.n>1,d=v=>per?f1(v/o.n):v,lbl=per?' /αγώνα':'';
+  const diff=o.off-o.alw;
+  return `<div class="groups">
+  <div class="card"><h4>Σκορ & απόδοση${lbl}</h4><div class="big">
+    <div><b>${d(t.pts)} – ${d(o.opp)}</b><small>πόντοι</small></div>
+    <div><b>${d(t.pir)}</b><small>PIR ομάδας</small></div>
+    <div><b>${t.poss?f1(100*t.pts/t.poss):'—'}</b><small>επιθ. rating</small></div>
+    <div><b>${t.poss?f1(100*o.opp/t.poss):'—'}</b><small>αμυντ. rating</small></div>
+  </div><p class="note" style="margin:10px 0 0">Κατοχές${lbl}: ${f1(t.poss/(o.n||1))} · rating = πόντοι ανά 100 κατοχές</p></div>
+  <div class="card"><h4>Σουτ</h4>${mb('Σύνολο',t.fgm,t.fga)}${mb('Δίποντα',t.p2m,t.p2a)}${mb('Τρίποντα',t.p3m,t.p3a)}${mb('Βολές',t.ftm,t.fta)}</div>
+  <div class="card"><h4>Λάθη, ασίστ & φάουλ${lbl}</h4><div class="big">
+    <div><b>${astTo(t.ast,t.tov)}</b><small>ασίστ/λάθη</small></div>
+    <div><b>${d(t.tov)}</b><small>λάθη (αντιπ. ${d(o.oppTO)})</small></div>
+    <div><b>${d(t.pf)}</b><small>φάουλ (κερδ. ${d(t.fd)})</small></div>
+  </div></div>
+  <div class="card"><h4>Πόντοι από λάθη${lbl}</h4><div class="big">
+    <div><b class="g">${d(o.off)}</b><small>βάλαμε από λάθη αντιπάλου</small></div>
+    <div><b class="r">${d(o.alw)}</b><small>δεχτήκαμε από δικά μας λάθη</small></div>
+    <div><b>${diff>0?'+':''}${per?f1(diff/o.n):diff}</b><small>διαφορά</small></div>
+  </div></div></div>`;
+}
+function pCard(r,per){
+  const c=r.c,d=v=>per?f1(v):v;
+  return `<article class="pc"><header><span class="n">${esc(r.num)}</span><span class="nm">${esc(r.name)}<br><span class="note">${per?r.gp+' αγ. · ':''}${d(c.min)} λεπτά</span></span><span class="pir">${d(c.pir)}<small>PIR</small></span></header>
+  ${mb('2Π',c.p2m,c.p2a)}${mb('3Π',c.p3m,c.p3a)}${mb('Βολές',c.ftm,c.fta)}
+  <div class="mini"><div><b>${d(c.pts)}</b><small>Πόντοι</small></div><div><b>${d(c.reb)}</b><small>Ριμπ.</small></div><div><b>${astTo(c.ast,c.tov)}</b><small>Ασ/Λθ</small></div><div><b>${d(c.pf)}</b><small>Φάουλ</small></div>
+  <div><b>${d(c.ast)}</b><small>Ασίστ</small></div><div><b class="${c.tov>=4?'r':''}">${d(c.tov)}</b><small>Λάθη</small></div><div><b>${d(c.stl)}</b><small>Κλεψ.</small></div><div><b>${d(c.blk)}</b><small>Κοψ.</small></div></div></article>`;
+}
+function advTable(rows,tot,per){
+  const d=v=>per?f1(v):v;
+  const sh=(m,a)=>`${d(m)}/${d(a)} <span class="note">${pct(m,a)}</span>`;
+  const gp=rows.length&&rows[0].gp!==undefined;
+  const tr=(c,first,g)=>`<td>${first}</td>${gp?`<td>${g??''}</td>`:''}<td>${d(c.min)}</td><td class="hl">${d(c.pts)}</td><td>${sh(c.p2m,c.p2a)}</td><td>${sh(c.p3m,c.p3a)}</td><td>${sh(c.ftm,c.fta)}</td><td>${isFinite(c.efg)?Math.round(c.efg*100)+'%':'—'}</td><td>${isFinite(c.ts)?Math.round(c.ts*100)+'%':'—'}</td><td>${d(c.oreb)}</td><td>${d(c.dreb)}</td><td>${d(c.reb)}</td><td>${d(c.ast)}</td><td>${d(c.tov)}</td><td class="hl">${astTo(c.ast,c.tov)}</td><td>${d(c.stl)}</td><td>${d(c.blk)}</td><td>${d(c.blka)}</td><td>${d(c.pf)}</td><td>${d(c.fd)}</td><td class="hl">${d(c.pir)}</td>`;
+  return `<div class="scroll"><table><thead><tr><th>Παίκτης</th>${gp?'<th>Αγ.</th>':''}<th>Λεπτά</th><th>Πόντοι</th><th>2Π</th><th>3Π</th><th>Βολές</th><th>eFG%</th><th>TS%</th><th>Επ.Ρ</th><th>Αμ.Ρ</th><th>Ριμπ</th><th>Ασίστ</th><th>Λάθη</th><th>Ασ/Λθ</th><th>Κλεψ</th><th>Κοψ</th><th>Κοψ.δ</th><th>Φάουλ</th><th>Φ.κερδ</th><th>PIR</th></tr></thead>
+  <tbody>${rows.map(r=>`<tr>${tr(r.c,`<b>${esc(r.num)}</b> ${esc(r.name)}`,r.gp)}</tr>`).join('')}</tbody>
+  ${tot?`<tfoot><tr>${tr(tot,'Ομάδα')}</tr></tfoot>`:''}</table></div>`;
+}
+const viewToggle=()=>`<div class="toggle"><button data-bv="cards" class="${S.boxView!=='table'?'on':''}">Κάρτες</button><button data-bv="table" class="${S.boxView==='table'?'on':''}">Πίνακας</button></div>`;
+function newGameForm(){
+  const d=new Date().toISOString().slice(0,10);
+  return `<div class="card"><h4>Νέος αγώνας</h4><div class="row"><label>Αντίπαλος<input id="ngOpp" placeholder="π.χ. Ατρόμητος"></label><label>Ημερομηνία<input id="ngDate" type="date" value="${d}"></label><button class="pri" data-do="newgame">Έναρξη</button></div></div>`;
+}
+
+/* ---------- LIVE ---------- */
+const SHOTS=[['2','Δίποντο','p2m','p2a'],['3','Τρίποντο','p3m','p3a'],['1','Βολή','ftm','fta']];
+const ACTS=[['Ριμπάουντ & δημιουργία',[['or','Επιθ. ριμπάουντ'],['dr','Αμυντ. ριμπάουντ'],['as','Ασίστ'],['to','Λάθος','bad']]],['Άμυνα & φάουλ',[['st','Κλέψιμο'],['bk','Κόψιμο'],['ba','Δέχτηκε κόψιμο','bad'],['pf','Έκανε φάουλ','bad'],['fd','Κέρδισε φάουλ'],['mn','+1 λεπτό']]]];
+const OPP=[['o1','+1 βολή'],['ot','Λάθος αντιπάλου']];
+const LBL={om2:'Αντίπαλος 2Π ✗',om3:'Αντίπαλος 3Π ✗','2m':'Δίποντο ✓','2x':'Δίποντο ✗','3m':'Τρίποντο ✓','3x':'Τρίποντο ✗','1m':'Βολή ✓','1x':'Βολή ✗',o1:'Αντίπαλος +1',o2:'Αντίπαλος +2',o3:'Αντίπαλος +3',ot:'Λάθος αντιπάλου'};
+ACTS.forEach(([,l])=>l.forEach(([k,t])=>LBL[k]=t));
+const qName=q=>q<=4?q+'η περ.':(q===5?'Παράτ.':'Παράτ. '+(q-4));
+function periodBar(g){
+  const q=g.q||1,Q=(g.qs||{})[q]||{us:0,them:0,pf:0};
+  const n=Math.max(5,q+1);
+  return `<div class="banner"><div class="seg" role="group" aria-label="Περίοδος">${Array.from({length:n},(_,i)=>i+1).map(i=>`<button class="${q===i?'on':''}" data-q="${i}">${i<=4?i+'η':(i===5?'Παρ.':'Παρ.'+(i-4))}</button>`).join('')}</div>
+  <span><b>${qName(q)}:</b> ${Q.us}–${Q.them} · ομαδικά φάουλ <b class="${Q.pf>=4?'r':''}">${Q.pf}</b>${Q.pf>=4?' <span class="r">— ποινή: κάθε φάουλ δίνει βολές</span>':''}</span></div>`;
+}
+function shotSheet(g,c,sel){
+  const t=S.sh,us=t.team==='us';
+  const ch=(k,v,l,cl='')=>`<button class="ck ${cl} ${t[k]===v?'on':''}" data-sk="${k}" data-sv="${v}">${l}</button>`;
+  let info='<span class="info"><small>Πάτα στο γήπεδο το σημείο του σουτ</small></span>';
+  if(pend){const sh={...t,...pend};info=`<span class="info">${pend.is3?'Τρίποντο':'Δίποντο'} · xP ${xP(sh).toFixed(2).replace('.',',')} <small>${(dist(pend.x,pend.y)).toFixed(1).replace('.',',')} μ. · ${zone(sh)} · ${Math.round(pMake(sh)*100)}% πιθανότητα</small></span>`}
+  return `<div class="sh">
+  <div class="rw"><span>Ποιος</span>${ch('team','us',us&&sel?'#'+esc(pNum(sel))+' '+esc(pName(sel)):'Εμείς','tu')}${ch('team','opp',esc(g.opp),'to')}</div>
+  <div class="rw"><span>Τύπος</span>${ch('type','rim','Λέι-απ / κάρφωμα')}${ch('type','jump','Σουτ')}${ch('type','float','Φλότερ / hook')}</div>
+  <div class="rw"><span>Άμυνα</span>${ch('cont','open','Ελεύθερο')}${ch('cont','cont','Μαρκαρισμένο')}</div>
+  <div class="rw"><span>Φάση</span>${ch('sit','set','Στημένη')}${ch('sit','fast','Αιφνιδιασμός')}${ch('sit','put','2η ευκαιρία')}</div>
+  ${info}
+  <div class="res"><button class="mk" data-shot="1">✓ Εύστοχο</button><button class="ms" data-shot="0">✗ Άστοχο</button></div>
+  <div class="rw"><span>Βολή</span><button class="ck mk" data-a="1m" ${us?'':'disabled'}>✓ ${c?c.ftm+'/'+c.fta:''}</button><button class="ck ms" data-a="1x" ${us?'':'disabled'}>✗</button><span class="note" style="width:auto">χωρίς σημείο:</span><div class="quick">${us?`<button data-q2="2m">2Π ✓</button><button data-q2="2x">2Π ✗</button><button data-q2="3m">3Π ✓</button><button data-q2="3x">3Π ✗</button>`:`<button data-q2="o2">+2</button><button data-q2="om2">2Π ✗</button><button data-q2="o3">+3</button><button data-q2="om3">3Π ✗</button>`}</div></div>
+  </div>`;
+}
+function vLive(){
+  const g=G();
+  if(!g)return `<h2>Live καταγραφή</h2>${newGameForm()}`;
+  const fl=g.flag||'';
+  const ft={ours:'Ο αντίπαλος επιτίθεται μετά από δικό μας λάθος',theirs:'Επιτιθέμεθα μετά από λάθος αντιπάλου','':'Κανονική κατοχή'}[fl];
+  const sel=S.sel&&!S.players.find(p=>p.id===S.sel)?.gone?S.sel:null;
+  const c=sel?calc(ps(g,sel)):null;
+  return `<div class="live"><section>
+  ${periodBar(g)}
+  <div class="strip" role="group" aria-label="Παίκτες">${act().map(p=>{const pc=calc(ps(g,p.id));return `<button class="pl ${sel===p.id?'on':''} ${pc.pf>=5?'out':pc.pf===4?'f4':''}" data-pl="${esc(p.id)}"><span class="n">${esc(p.num)}</span><span class="nm">${esc(p.name)}</span><span class="s">${pc.pts}π · ${pc.pf>=5?'ΑΠΟΒΛ.':pc.pf+'φ'} · PIR ${pc.pir}</span></button>`}).join('')||'<p class="note">Πρόσθεσε παίκτες στο Ρόστερ.</p>'}</div>
+  ${c?`<div class="cur"><b>#${esc(pNum(sel))} ${esc(pName(sel))}</b><span>${c.pts} πόντοι</span><span>${c.reb} ριμπ.</span><span>${c.ast} ασίστ</span><span>${c.tov} λάθη</span><span>${c.pf} φάουλ</span><span>PIR ${c.pir}</span></div>`:'<p class="cur"><span>Πάτα σε παίκτη για να καταγράψεις ενέργειες.</span></p>'}
+  <div class="banner ${fl}"><strong>${ft}</strong><div class="seg">${[['ours','Μετά από λάθος μας'],['theirs','Μετά από λάθος τους'],['','Κανονική']].map(([k,t])=>`<button class="${fl===k?'on':''}" data-flag="${k}">${t}</button>`).join('')}</div></div>
+  <div class="grp"><p>Σουτ — πάτα στο γήπεδο το σημείο</p><div class="cw"><svg class="court" id="court" viewBox="0 0 150 105" role="img" aria-label="Μισό γήπεδο. Πάτα όπου έγινε το σουτ.">${courtSVG((g.shots||[]).filter(x=>x.q===(g.q||1)),pend)}</svg>${shotSheet(g,c,sel)}</div></div>
+  ${ACTS.map(([h,l])=>`<div class="grp"><p>${h}</p><div class="acts">${l.map(([k,t,cl])=>`<button class="${cl||''}" data-a="${k}">${t}</button>`).join('')}</div></div>`).join('')}
+  <div class="opp"><p>Αντίπαλος — ${esc(g.opp)}</p><div class="acts">${OPP.map(([k,t])=>`<button data-a="${k}">${t}</button>`).join('')}</div></div>
+  </section>
+  <aside class="side2">
+    <div class="card"><h4>Πόντοι από λάθη</h4><div class="big"><div><b class="g">${g.ptsOffTO}</b><small>βάλαμε</small></div><div><b class="r">${g.ptsAllowedOffTO}</b><small>δεχτήκαμε</small></div><div><b>${(t=>astTo(t.ast,t.tov))(gTot(g))}</b><small>ασίστ/λάθη</small></div></div></div>
+    <div class="card"><h4>Τελευταίες ενέργειες</h4><ul class="log">${g.log.slice(0,30).map(l=>`<li>${esc(l.t)}<span>${esc(l.w)}</span></li>`).join('')||'<li class="note">Τίποτα ακόμα.</li>'}</ul></div>
+    ${newGameForm()}
+  </aside></div>`;
+}
+function doAct(a,shot){
+  const g=G();if(!g)return;
+  const ours=!a.startsWith('o');
+  if(ours&&!S.sel){toast('Διάλεξε πρώτα παίκτη');return}
+  undo.push({id:g.id,snap:JSON.stringify(g)});if(undo.length>60)undo.shift();
+  const s=ours?ps(g,S.sel):null;let pts=0;
+  switch(a){
+    case '2m':s.p2m++;s.p2a++;pts=2;break;case '2x':s.p2a++;break;
+    case '3m':s.p3m++;s.p3a++;pts=3;break;case '3x':s.p3a++;break;
+    case '1m':s.ftm++;s.fta++;pts=1;break;case '1x':s.fta++;break;
+    case 'or':s.oreb++;break;case 'dr':s.dreb++;if(g.flag==='ours')g.flag='';break;
+    case 'as':s.ast++;break;case 'st':s.stl++;g.oppTO++;g.flag='theirs';break;
+    case 'to':s.tov++;g.flag='ours';break;case 'bk':s.blk++;break;case 'ba':s.blka++;break;
+    case 'pf':s.pf++;break;case 'fd':s.fd++;break;case 'mn':s.min++;break;
+    case 'ot':g.oppTO++;g.flag='theirs';break;
+    case 'om2':case 'om3':break;
+    default:{const p=+a[1];g.oppPts+=p;if(g.flag==='ours')g.ptsAllowedOffTO+=p;if(p>1||g.flag==='theirs')g.flag=''}
+  }
+  if(pts){if(g.flag==='theirs')g.ptsOffTO+=pts;if(pts>1||g.flag==='ours')g.flag=''}
+  const q=g.q||(g.q=1);g.qs=g.qs||{};const Q=g.qs[q]||(g.qs[q]={us:0,them:0,pf:0});
+  if(shot){g.shots=g.shots||[];g.shots.push({id:uid(),...shot,team:ours?'us':'opp',pid:ours?S.sel:null,q})}
+  if(pts)Q.us+=pts;if(/^o[123]$/.test(a))Q.them+=+a[1];if(a==='pf')Q.pf++;
+  g.log.unshift({t:`${qName(q)} · ${LBL[a]}`,w:ours?`#${pNum(S.sel)} ${pName(S.sel)}`:g.opp});g.log.length=Math.min(g.log.length,80);
+  save();render();
+  if(a==='pf'&&s.pf>=5)toast(`#${pNum(S.sel)} αποβλήθηκε (5 φάουλ)`);
+  else if(a==='pf'&&s.pf===4)toast(`Προσοχή: #${pNum(S.sel)} με 4 φάουλ`);
+  else if(a==='pf'&&Q.pf===5)toast('5ο ομαδικό φάουλ — βολές για τον αντίπαλο');
+  else toast(LBL[a]+(ours?' · #'+pNum(S.sel):''));
+}
+
+/* ---------- GAME ---------- */
+function quarterTable(g){
+  const qs=Object.keys(g.qs||{}).map(Number).sort((a,b)=>a-b);if(!qs.length)return '';
+  const Q=k=>qs.map(q=>`<td>${g.qs[q][k]}</td>`).join('');
+  return `<h3>Σκορ ανά περίοδο</h3><div class="scroll"><table class="qt"><thead><tr><th></th>${qs.map(q=>`<th>${qName(q)}</th>`).join('')}</tr></thead><tbody>
+  <tr><td>${esc(S.team)}</td>${Q('us')}</tr><tr><td>${esc(g.opp)}</td>${Q('them')}</tr><tr><td>Ομαδικά φάουλ</td>${Q('pf')}</tr></tbody></table></div>
+  <p class="note">Καταγράφεται από τη Live καταγραφή.</p>`;
+}
+function csvText(g){const ids=Object.keys(g.stats).filter(id=>played(g.stats[id]));const head=['Αριθμός','Παίκτης','Πόντοι',...F.map(k=>FL[k]),'Ριμπάουντ','Ασίστ/Λάθη','eFG%','TS%','PIR'];return [head.join(';'),...ids.map(id=>{const c=calc(g.stats[id]);return [pNum(id),pName(id),c.pts,...F.map(k=>c[k]),c.reb,astTo(c.ast,c.tov),isFinite(c.efg)?Math.round(c.efg*100):'',isFinite(c.ts)?Math.round(c.ts*100):'',c.pir].join(';')})].join('\n')}
+function download(name,txt,type){try{const b=new Blob(['﻿'+txt],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Λήψη: '+name)}catch(e){toast('Η λήψη δεν επιτρέπεται εδώ — χρησιμοποίησε την Αντιγραφή')}}
+function vBox(){
+  const g=G();if(!g)return `<h2>Αγώνας</h2>${newGameForm()}`;
+  const ids=[...new Set([...act().map(p=>p.id),...Object.keys(g.stats).filter(id=>played(g.stats[id]))])];
+  const rows=ids.filter(id=>played(ps(g,id))).map(id=>({num:pNum(id),name:pName(id),c:calc(ps(g,id))})).sort((a,b)=>b.c.pir-a.c.pir);
+  const dnp=ids.filter(id=>!played(ps(g,id))).map(id=>'#'+pNum(id)+' '+pName(id));
+  const t=gTot(g),win=t.pts>g.oppPts;
+  return `<h2>${esc(S.team)} – ${esc(g.opp)} <span class="${win?'g':'r'}">${t.pts}-${g.oppPts}</span></h2>
+  <div class="row noprint" style="margin-bottom:16px"><button data-do="print">Εκτύπωση / PDF</button><button data-do="csv">Αντιγραφή για Excel</button><button data-do="dlcsv">Λήψη CSV</button></div>
+  ${teamGroups(t,{n:1,opp:g.oppPts,oppTO:g.oppTO,off:g.ptsOffTO,alw:g.ptsAllowedOffTO})}
+  ${quarterTable(g)}
+  <div class="hrow" style="margin-top:28px"><h3 style="margin:0">Παίκτες <span class="note">ταξινόμηση με PIR</span></h3>${viewToggle()}</div>
+  ${S.boxView==='table'?advTable(rows,t):`<div class="pgrid">${rows.map(r=>pCard(r)).join('')}</div>`}
+  ${rows.length?'':'<p class="empty">Κανένας παίκτης δεν έχει στατιστικά ακόμα.</p>'}${dnp.length?`<p class="note">Χωρίς στατιστικά: ${esc(dnp.join(', '))}</p>`:''}
+  <details style="margin-top:26px" ${S.editOpen?'open':''} id="editD"><summary>Καταχώρηση ή διόρθωση από φύλλο αγώνα</summary>
+    <div class="row" style="margin:12px 0"><label>Αντίπαλος<input data-gf="opp" value="${esc(g.opp)}"></label><label>Ημερομηνία<input type="date" data-gf="date" value="${esc(g.date)}"></label><label>Πόντοι αντιπάλου<input type="number" min="0" data-gf="oppPts" value="${g.oppPts}"></label><label>Λάθη αντιπάλου<input type="number" min="0" data-gf="oppTO" value="${g.oppTO}"></label><label>Βάλαμε από λάθη<input type="number" min="0" data-gf="ptsOffTO" value="${g.ptsOffTO}"></label><label>Δεχτήκαμε από λάθη<input type="number" min="0" data-gf="ptsAllowedOffTO" value="${g.ptsAllowedOffTO}"></label></div>
+    <div class="scroll"><table class="inp"><thead><tr><th>Παίκτης</th>${F.map(k=>`<th>${FL[k]}</th>`).join('')}</tr></thead><tbody>
+    ${ids.map(id=>`<tr><td><b>${esc(pNum(id))}</b> ${esc(pName(id))}</td>${F.map(k=>`<td><input type="number" min="0" inputmode="numeric" data-pid="${esc(id)}" data-k="${k}" value="${ps(g,id)[k]}" aria-label="${FL[k]}"></td>`).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    <div class="row" style="margin-top:12px"><button data-do="csv">Αντιγραφή για Excel (CSV)</button><button class="warn" data-do="delgame">${S.confirm==='del'?'Σίγουρα; Πάτα ξανά':'Διαγραφή αγώνα'}</button></div>
+  </details>`;
+}
+
+/* ---------- SEASON ---------- */
+function vSeason(){
+  if(!S.games.length)return `<h2>Σεζόν</h2><p class="empty">Δεν υπάρχουν αγώνες ακόμα.</p>`;
+  const ids=[...new Set(S.games.flatMap(g=>Object.keys(g.stats)))];
+  const rows=ids.map(id=>{const list=S.games.map(g=>g.stats[id]).filter(s=>s&&played(s));if(!list.length)return null;const n=list.length,c=calc(sum(list)),avg={...c};['min','pts','p2m','p2a','p3m','p3a','ftm','fta','oreb','dreb','reb','ast','tov','stl','blk','blka','pf','fd','pir'].forEach(k=>avg[k]=c[k]/n);return {num:pNum(id),name:pName(id),gp:n,c:avg}}).filter(Boolean).sort((a,b)=>b.c.pir-a.c.pir);
+  const tot=calc(sum(S.games.map(g=>sum(Object.values(g.stats))))),n=S.games.length;
+  const ag=k=>S.games.reduce((a,g)=>a+(+g[k]||0),0);
+  const games=S.games.slice().sort((a,b)=>b.date.localeCompare(a.date));
+  const w=games.filter(g=>gTot(g).pts>g.oppPts).length;
+  return `<h2>Σεζόν · ${n} αγώνες · <span class="g">${w} Ν</span> – <span class="r">${n-w} Η</span></h2>
+  ${teamGroups(tot,{n,opp:ag('oppPts'),oppTO:ag('oppTO'),off:ag('ptsOffTO'),alw:ag('ptsAllowedOffTO')})}
+  <h3>Αγώνες</h3><div class="scroll"><table><thead><tr><th>Αντίπαλος</th><th>Ημ/νία</th><th>Σκορ</th><th>PIR</th><th>Ασ/Λθ</th><th>Λάθη</th><th>Βάλαμε από λάθη</th><th>Δεχτήκαμε από λάθη</th></tr></thead><tbody>
+  ${games.map(g=>{const t=gTot(g),win=t.pts>g.oppPts;return `<tr class="click" data-open="${esc(g.id)}"><td><b class="${win?'g':'r'}">${win?'Ν':'Η'}</b> ${esc(g.opp)}</td><td>${esc(g.date.split('-').reverse().join('/'))}</td><td>${t.pts}–${g.oppPts}</td><td>${t.pir}</td><td>${astTo(t.ast,t.tov)}</td><td>${t.tov}</td><td class="g">${g.ptsOffTO}</td><td class="r">${g.ptsAllowedOffTO}</td></tr>`}).join('')}
+  </tbody></table></div><p class="note">Πάτα σε αγώνα για τα στατιστικά του.</p>
+  <div class="hrow" style="margin-top:28px"><h3 style="margin:0">Παίκτες <span class="note">μέσοι όροι ανά αγώνα</span></h3>${viewToggle()}</div>
+  ${S.boxView==='table'?advTable(rows,null,true):`<div class="pgrid">${rows.map(r=>pCard(r,true)).join('')}</div>`}`;
+}
+
+/* ---------- ROSTER ---------- */
+function vRoster(){
+  return `<h2>Ρόστερ</h2>
+  <div class="groups" style="margin-bottom:16px">
+   <div class="card"><h4>Ομάδα</h4><input data-team value="${esc(S.team)}" aria-label="Όνομα ομάδας" style="width:100%"></div>
+   <div class="card"><h4>Νέος παίκτης</h4><div class="row"><input id="npNum" type="number" min="0" placeholder="#" style="width:80px" aria-label="Αριθμός"><input id="npName" placeholder="Ονοματεπώνυμο" style="flex:1" aria-label="Ονοματεπώνυμο"><button class="pri" data-do="addp">Προσθήκη</button></div></div>
+  </div>
+  <div class="pgrid">${act().map(p=>`<div class="pc"><div class="row" style="align-items:center"><input type="number" style="width:76px;font:800 22px var(--cf);color:var(--or2)" data-pe="${esc(p.id)}" data-f="num" value="${esc(p.num)}" aria-label="Αριθμός"><input style="flex:1" data-pe="${esc(p.id)}" data-f="name" value="${esc(p.name)}" aria-label="Όνομα"><button class="warn" data-rm="${esc(p.id)}" aria-label="Αφαίρεση">✕</button></div></div>`).join('')||'<p class="empty">Κανένας παίκτης ακόμα.</p>'}</div>
+  <p class="note">Η αφαίρεση κρατά τα στατιστικά του παίκτη στους αγώνες που έπαιξε.</p>`;
+}
+
+/* ---------- DATA ---------- */
+function vData(){
+  return `<h2>Δεδομένα</h2>
+  <p>Τα δεδομένα μένουν σε αυτόν τον browser. Για άλλη συσκευή: αντιγραφή εδώ, επικόλληση εκεί.</p>
+  <div class="groups">
+   <div class="card"><h4>Αντίγραφο ασφαλείας</h4><textarea readonly id="exp">${esc(JSON.stringify(S))}</textarea><div class="row" style="margin-top:8px"><button class="pri" data-do="copy">Αντιγραφή</button><button data-do="dljson">Λήψη αρχείου</button></div></div>
+   <div class="card"><h4>Επαναφορά</h4><textarea id="imp" placeholder="Επικόλλησε εδώ το αντίγραφο…"></textarea><div class="row" style="margin-top:8px"><button data-do="imp">Εισαγωγή</button><input type="file" id="impf" accept=".json,.txt" aria-label="Αρχείο αντιγράφου"></div></div>
+  </div>
+  <h3>Νέα σεζόν</h3><p class="note">${S.sample?'Ξεκίνησε με δείγμα (8 παίκτες, 1 αγώνας) για επίδειξη. ':''}</p>
+  <div class="row"><button data-do="wipeg">${S.confirm==='wipeg'?'Σίγουρα; Πάτα ξανά':'Σβήσε τους αγώνες, κράτα το ρόστερ'}</button><button class="warn" data-do="wipe">${S.confirm==='wipe'?'Σίγουρα; Πάτα ξανά':'Καθαρισμός όλων'}</button></div>
+  <p class="note" style="margin-top:20px">Οδηγίες χρήσης και εξήγηση των δεικτών: <a href="#help">καρτέλα Οδηγίες</a>.</p>`;
+}
+
+/* ---------- RENDER & EVENTS ---------- */
+/* ---------- SHOTS & xP ---------- */
+function sim(a,b,fa,fb){let w=0,l=0,t=0;const N=4000;for(let k=0;k<N;k++){let x=fa,y=fb;for(const[p,v]of a)if(Math.random()<p)x+=v;for(const[p,v]of b)if(Math.random()<p)y+=v;x>y?w++:x<y?l++:t++}return{w:w/N,l:l/N,t:t/N}}
+function vShots(){
+  const sc=S.shSc||'game',g=G();
+  const games=sc==='game'?(g?[g]:[]):S.games;
+  const all=games.flatMap(x=>x.shots||[]);
+  const team=S.shTeam||'us',pl=S.shPl||'';
+  const sel=all.filter(s=>s.team===team&&(!pl||s.pid===pl));
+  const pids=[...new Set(all.filter(s=>s.team==='us').map(s=>s.pid))];
+  const agg=list=>{const n=list.length,m=list.filter(s=>s.made).length,pts=list.reduce((a,s)=>a+(s.made?(s.is3?3:2):0),0),x=list.reduce((a,s)=>a+xP(s),0);return{n,m,pts,x,d:pts-x}};
+  const sgn=v=>(v>=0?'+':'')+fc(v);
+  let head='';
+  if(sc==='game'&&g){
+    const us=all.filter(s=>s.team==='us'),op=all.filter(s=>s.team==='opp');
+    const ftU=gTot(g).ftm,fgO=op.reduce((a,s)=>a+(s.made?(s.is3?3:2):0),0),ftO=Math.max(0,g.oppPts-fgO);
+    const A=agg(us),B=agg(op);
+    const pr=us.length&&op.length?sim(us.map(s=>[pMake(s),s.is3?3:2]),op.map(s=>[pMake(s),s.is3?3:2]),ftU,ftO):null;
+    head=`<h2>Αν ξαναπαιζόταν με τα ίδια σουτ</h2>
+    ${pr?`<div class="prob"><div style="flex-basis:${pr.w*100}%;background:var(--or)">${pr.w>.12?Math.round(pr.w*100)+'%':''}</div><div style="flex-basis:${pr.t*100}%;background:#7d7f86"></div><div style="flex-basis:${pr.l*100}%;background:#3d5afe">${pr.l>.12?Math.round(pr.l*100)+'%':''}</div></div>
+    <div class="leg"><span>Νίκη ${esc(S.team)} ${Math.round(pr.w*100)}%</span><span>Ισοπαλία ${Math.round(pr.t*100)}%</span><span>Νίκη ${esc(g.opp)} ${Math.round(pr.l*100)}%</span></div>`:'<p class="note">Χρειάζονται σουτ και των δύο ομάδων από τη Live καταγραφή.</p>'}
+    <div class="groups" style="margin-top:16px">
+     <div class="card"><h4>Αναμενόμενο σκορ (xP + βολές)</h4><div class="big"><div><b>${fc(A.x+ftU)} – ${fc(B.x+ftO)}</b><small>πραγματικό ${gTot(g).pts} – ${g.oppPts}</small></div></div></div>
+     <div class="card"><h4>${esc(S.team)} — σουτ εντός πεδιάς</h4><div class="big"><div><b>${A.pts}</b><small>πόντοι</small></div><div><b>${fc(A.x)}</b><small>xP</small></div><div><b class="${A.d>=0?'g':'r'}">${sgn(A.d)}</b><small>πάνω/κάτω από το αναμενόμενο</small></div></div></div>
+     <div class="card"><h4>${esc(g.opp)} — σουτ εντός πεδιάς</h4><div class="big"><div><b>${B.pts}</b><small>πόντοι</small></div><div><b>${fc(B.x)}</b><small>xP</small></div><div><b class="${B.d<=0?'g':'r'}">${sgn(B.d)}</b><small>πάνω/κάτω από το αναμενόμενο</small></div></div></div>
+    </div>`;
+  }else head=`<h2>Σουτ σεζόν · ${S.games.length} αγώνες</h2>`;
+  const zrows=ZONES.map(z=>{const a=agg(sel.filter(s=>zone(s)===z));return a.n?`<tr><td>${z}</td><td>${a.m}/${a.n}</td><td>${pct(a.m,a.n)}</td><td>${fc(a.pts/a.n)}</td><td>${fc(a.x/a.n)}</td><td class="${a.d>=0?'g':'r'}">${sgn(a.d)}</td></tr>`:''}).join('');
+  const qs=[...new Set(all.map(s=>s.q))].sort((a,b)=>a-b);
+  const qrows=qs.map(q=>{const a=agg(all.filter(s=>s.q===q&&s.team==='us')),b=agg(all.filter(s=>s.q===q&&s.team==='opp'));return `<tr><td>${qName(q)}</td><td>${a.pts}</td><td>${fc(a.x)}</td><td>${b.pts}</td><td>${fc(b.x)}</td></tr>`}).join('');
+  const prow=pids.map(id=>({id,...agg(all.filter(s=>s.team==='us'&&s.pid===id))})).sort((a,b)=>b.x-a.x).map(r=>`<tr class="click" data-hp="${esc(r.id)}"><td><b>${esc(pNum(r.id))}</b> ${esc(pName(r.id))}</td><td>${r.m}/${r.n}</td><td>${pct(r.m,r.n)}</td><td>${r.pts}</td><td>${fc(r.x)}</td><td class="${r.d>=0?'g':'r'}">${sgn(r.d)}</td><td>${fc(r.pts/r.n)}</td></tr>`).join('');
+  const A=agg(sel);
+  return `<div class="filt"><div class="toggle" style="margin:0"><button data-sc="game" class="${sc==='game'?'on':''}">Αγώνας</button><button data-sc="season" class="${sc==='season'?'on':''}">Σεζόν</button></div>
+  <div class="toggle" style="margin:0"><button data-st="us" class="${team==='us'?'on':''}">${esc(S.team)}</button><button data-st="opp" class="${team==='opp'?'on':''}">Αντίπαλοι</button></div>
+  ${team==='us'?`<select id="shPl" aria-label="Παίκτης"><option value="">Όλοι οι παίκτες</option>${pids.map(id=>`<option value="${esc(id)}" ${pl===id?'selected':''}>#${esc(pNum(id))} ${esc(pName(id))}</option>`).join('')}</select>`:''}</div>
+  ${all.length?head+`
+  <div class="chart2" style="margin-top:22px"><div><h3 style="margin-top:0">Shot chart${pl?' — '+esc(pName(pl)):''}</h3><svg class="court" viewBox="0 0 150 105" role="img" aria-label="Χάρτης σουτ" style="cursor:default">${courtSVG(sel,null)}</svg>
+   <div class="lgd"><span>● εύστοχο</span><span>✕ άστοχο</span><span>${A.m}/${A.n} · ${pct(A.m,A.n)} · ${A.pts} πόντοι · xP ${fc(A.x)}</span></div></div>
+   <div><h3 style="margin-top:0">Ζώνες</h3><div class="scroll"><table><thead><tr><th>Ζώνη</th><th>Εύστ.</th><th>%</th><th>Πόντοι/σουτ</th><th>xP/σουτ</th><th>±xP</th></tr></thead><tbody>${zrows||'<tr><td colspan="6" class="empty">Κανένα σουτ</td></tr>'}</tbody></table></div>
+   <p class="note">Πόντοι/σουτ πάνω από 1,0 = αποδοτική ζώνη. ±xP: πόσους πόντους παραπάνω ή λιγότερους βάλατε από όσους «άξιζαν» τα σουτ.</p></div></div>
+  <h3>Ποιος είχε τα καλύτερα σουτ</h3><div class="scroll"><table><thead><tr><th>Παίκτης</th><th>Εύστ.</th><th>%</th><th>Πόντοι</th><th>xP</th><th>±xP</th><th>Πόντοι/σουτ</th></tr></thead><tbody>${prow||'<tr><td colspan="7" class="empty">Κανένα σουτ</td></tr>'}</tbody></table></div>
+  <p class="note">Πάτα σε παίκτη για να δεις μόνο τα δικά του σουτ στο γήπεδο.</p>
+  <h3>xP ανά περίοδο</h3><div class="scroll"><table class="qt"><thead><tr><th>Περίοδος</th><th>${esc(S.team)} πόντοι</th><th>xP</th><th>Αντίπαλοι πόντοι</th><th>xP</th></tr></thead><tbody>${qrows}</tbody></table></div>
+  <p class="note">xP = αναμενόμενοι πόντοι από σουτ εντός πεδιάς, με βάση απόσταση από το καλάθι, ζώνη, τύπο σουτ, άμυνα και φάση. Απλό μοντέλο με μέσα ποσοστά ευρωπαϊκού μπάσκετ· τα σουτ «χωρίς σημείο» μετράνε με μέσο ποσοστό. Μετράνε μόνο σουτ από τη Live καταγραφή.</p>`
+  :`<p class="empty">Δεν υπάρχουν σουτ με σημείο ακόμα. Κατέγραψέ τα από τη Live καταγραφή πατώντας στο γήπεδο.</p>`}`;
+}
+/* ---------- HELP ---------- */
+function vHelp(){
+  const K=(t,c='')=>`<span class="kb ${c}">${t}</span>`;
+  const sec=(t,b,open)=>`<details class="hp" ${open?'open':''}><summary>${t}</summary><div class="bd">${b}</div></details>`;
+  return `<h2>Πώς χρησιμοποιείται</h2>
+  <p>Η εφαρμογή κρατά στατιστικά για την ομάδα σου: καταγράφεις ζωντανά στον αγώνα από laptop, tablet ή κινητό, και μετά βλέπεις PIR, ποσοστά, ασίστ/λάθη, πόντους από λάθη και αναμενόμενους πόντους (xP).</p>
+  <h3>Γρήγορη εκκίνηση</h3>
+  <ol class="qs">
+   <li><b>Καθάρισε το δείγμα</b>Στα <a href="#data">Δεδομένα</a> πάτα ${K('Καθαρισμός όλων')} δύο φορές.</li>
+   <li><b>Φτιάξε το ρόστερ</b>Στο <a href="#roster">Ρόστερ</a> γράψε όνομα ομάδας και πρόσθεσε παίκτες με αριθμό φανέλας.</li>
+   <li><b>Ξεκίνα αγώνα</b>Στο <a href="#live">Live</a> γράψε αντίπαλο και ημερομηνία στο «Νέος αγώνας» και πάτα ${K('Έναρξη','o')}.</li>
+   <li><b>Κατέγραφε</b>Πάτα παίκτη → ενέργεια. Για σουτ: σημείο στο γήπεδο → ${K('✓ Εύστοχο','g')} ή ${K('✗ Άστοχο','r')}.</li>
+  </ol>
+  <h3>Αναλυτικά</h3>
+  ${sec('1. Ρόστερ και ομάδα',`<ul><li>Το όνομα ομάδας εμφανίζεται στον πίνακα σκορ και στις αναφορές.</li><li>Πρόσθεσε κάθε παίκτη με αριθμό και ονοματεπώνυμο (Enter για γρήγορη προσθήκη). Αριθμό και όνομα μπορείς να τα διορθώσεις όποτε θέλεις.</li><li>Το ${K('✕')} αφαιρεί παίκτη από το ρόστερ αλλά κρατά τα στατιστικά του στους αγώνες που έπαιξε.</li></ul>`)}
+  ${sec('2. Ξεκίνημα και επιλογή αγώνα',`<ul><li>Κάθε αγώνας δημιουργείται από τη φόρμα «Νέος αγώνας» στο Live.</li><li>Η λίστα πάνω αριστερά (δίπλα στο σκορ) αλλάζει τον αγώνα που βλέπεις ή καταγράφεις — όλες οι καρτέλες ακολουθούν αυτόν τον αγώνα.</li><li>Διάλεξε περίοδο από τα κουμπιά ${K('1η')} ${K('2η')} ${K('3η')} ${K('4η')} ${K('Παρ.')} πριν ξεκινήσει κάθε δεκάλεπτο, ώστε το σκορ και τα φάουλ να μπαίνουν στη σωστή περίοδο.</li></ul>`)}
+  ${sec('3. Ζωντανή καταγραφή — οι παίκτες σου',`<ol><li>Πάτα την κάρτα του παίκτη (μένει επιλεγμένος μέχρι να πατήσεις άλλον). Κάτω από το όνομα βλέπεις πόντους, φάουλ και PIR.</li><li><b>Σουτ εντός πεδιάς:</b> πάτα στο γήπεδο το σημείο. Η εφαρμογή βρίσκει μόνη της αν είναι δίποντο ή τρίποντο και δείχνει το xP. Άλλαξε αν χρειάζεται ${K('Τύπος')} ${K('Άμυνα')} ${K('Φάση')} (μένουν όπως τα άφησες) και πάτα ${K('✓ Εύστοχο','g')} ή ${K('✗ Άστοχο','r')}.</li><li><b>Βολές:</b> ${K('✓','g')} / ${K('✗','r')} στη γραμμή «Βολή».</li><li><b>Βιάζεσαι;</b> Τα κουμπιά «χωρίς σημείο» (${K('2Π ✓')} ${K('3Π ✗')} …) γράφουν το σουτ χωρίς θέση· δεν θα φαίνεται στο shot chart.</li><li><b>Υπόλοιπα:</b> ριμπάουντ (επιθετικό/αμυντικό), ασίστ, λάθος, κλέψιμο, κόψιμο, «δέχτηκε κόψιμο», φάουλ που έκανε ή κέρδισε, και ${K('+1 λεπτό')} για χρόνο συμμετοχής.</li></ol>
+   <div class="tip">Σε ασίστ πατάς πρώτα το καλάθι του σκόρερ και μετά διαλέγεις τον πασέρ και πατάς ${K('Ασίστ')}.</div>`,true)}
+  ${sec('4. Ζωντανή καταγραφή — ο αντίπαλος',`<ul><li><b>Σουτ αντιπάλου:</b> στο «Ποιος» πάτα το όνομα του αντιπάλου, μετά σημείο στο γήπεδο και εύστοχο/άστοχο. Τα εύστοχα ανεβάζουν το σκορ του. Όταν ξαναπατήσεις παίκτη σου, το «Ποιος» γυρίζει αυτόματα σε εσάς.</li><li>Στη σκούρα περιοχή «Αντίπαλος»: ${K('+1 βολή')} για εύστοχη βολή του και ${K('Λάθος αντιπάλου')} για λάθος που δεν ήταν κλέψιμο δικού σου παίκτη.</li></ul>`)}
+  ${sec('5. Πόντοι από λάθη — η μπάρα κατοχής',`<ul><li>Όταν πατάς ${K('Λάθος')} σε δικό σου παίκτη, η μπάρα γίνεται <b class="r">κόκκινη</b>: οι πόντοι του αντιπάλου σε αυτή την κατοχή μετράνε στο «δεχτήκαμε από λάθη».</li><li>Με ${K('Κλέψιμο')} ή ${K('Λάθος αντιπάλου')} γίνεται <b class="g">πράσινη</b>: οι δικοί σου πόντοι μετράνε στο «βάλαμε από λάθη».</li><li>Κλείνει μόνη της με καλάθι εντός πεδιάς ή αμυντικό ριμπάουντ. Οι βολές δεν την κλείνουν (για να μετρήσουν και οι δύο βολές ή το and-one).</li><li>Αν κάτι ξεφύγει, διόρθωσε με τα κουμπιά ${K('Μετά από λάθος μας')} ${K('Μετά από λάθος τους')} ${K('Κανονική')}.</li></ul>`)}
+  ${sec('6. Φάουλ, αναίρεση, λάθη καταγραφής',`<ul><li>Με το 4ο φάουλ η κάρτα του παίκτη παίρνει πορτοκαλί περίγραμμα· με το 5ο γράφει <b>ΑΠΟΒΛ.</b></li><li>Η μπάρα περιόδου δείχνει τα ομαδικά φάουλ· από το 4ο βγαίνει ένδειξη ποινής (ο αντίπαλος παίρνει βολές σε κάθε φάουλ).</li><li>${K('↶ Αναίρεση')} κάτω δεξιά σβήνει την τελευταία ενέργεια (όσες φορές χρειαστεί).</li><li>Για παλαιότερα λάθη: καρτέλα <a href="#box">Αγώνας</a> → «Καταχώρηση ή διόρθωση από φύλλο αγώνα» και άλλαξε τον αριθμό.</li></ul>`)}
+  ${sec('7. Μετά τον αγώνα — καρτέλα Αγώνας',`<ul><li>Στατιστικά ομάδας: σκορ, PIR, ποσοστά 2Π/3Π/βολών, ασίστ/λάθη, φάουλ, πόντοι από λάθη, κατοχές και rating.</li><li>Σκορ και ομαδικά φάουλ ανά περίοδο.</li><li>Παίκτες σε ${K('Κάρτες')} ή σε ${K('Πίνακας')} με όλες τις στήλες, ταξινομημένοι με PIR.</li><li>Αν κρατάς στατιστικά σε χαρτί, πέρασέ τα στον πίνακα «Καταχώρηση … από φύλλο αγώνα» αντί για Live.</li><li>${K('Εκτύπωση / PDF')} και ${K('Λήψη CSV')} λειτουργούν όταν ανοίγεις την εφαρμογή από το αρχείο της· παντού δουλεύει το ${K('Αντιγραφή για Excel')}.</li></ul>`)}
+  ${sec('8. Σουτ & xP',`<ul><li><b>xP</b> = πόσους πόντους «άξιζαν» τα σουτ, με βάση σημείο, τύπο, άμυνα και φάση.</li><li><b>Αν ξαναπαιζόταν:</b> πιθανότητα νίκης με τα ίδια σουτ — δείχνει αν το αποτέλεσμα ήρθε από καλές επιλογές ή από ευστοχία/ατυχία.</li><li><b>Shot chart:</b> ${K('Αγώνας')}/${K('Σεζόν')}, ${K('Η ομάδα μου')}/${K('Αντίπαλοι')}, ή ένας παίκτης (από τη λίστα ή πατώντας τη σειρά του).</li><li><b>Ζώνες:</b> πόντοι ανά σουτ ανά ζώνη — πάνω από 1,0 είναι αποδοτική. Θετικό ±xP = ευστοχείτε πάνω από το αναμενόμενο.</li></ul>`)}
+  ${sec('9. Σεζόν',`<ul><li>Ρεκόρ νικών/ηττών, στατιστικά ομάδας ανά αγώνα, λίστα αγώνων (πάτα σε αγώνα για το box score του) και μέσοι όροι κάθε παίκτη.</li></ul>`)}
+  ${sec('10. Αποθήκευση, άλλες συσκευές, αντίγραφα',`<ul><li>Όλα αποθηκεύονται αυτόματα στον browser της συσκευής — δεν χρειάζεται κουμπί «αποθήκευση».</li><li>Δεν συγχρονίζεται μόνο του με άλλες συσκευές. Για να το δει ο προπονητής: <a href="#data">Δεδομένα</a> → ${K('Λήψη αρχείου')} ή ${K('Αντιγραφή')}, και στην άλλη συσκευή → «Επαναφορά».</li><li>Αν καθαρίσεις το ιστορικό/cookies του browser, χάνονται — κράτα αντίγραφο μετά από κάθε αγώνα.</li></ul>
+   <div class="tip">Πρακτικά: μία συσκευή καταγραφής ανά αγώνα (ιδανικά tablet). Με δύο άτομα, ο ένας λέει φωναχτά τις φάσεις και ο άλλος πατάει.</div>`)}
+  ${sec('11. Τι σημαίνουν οι δείκτες',`<div class="groups note" style="font-size:14px;margin-top:8px">
+   <div class="card"><b>PIR</b> (EuroLeague) = (Πόντοι + Ριμπάουντ + Ασίστ + Κλεψίματα + Κοψίματα + Φάουλ κερδ.) − (Άστοχα σουτ + Άστοχες βολές + Λάθη + Κοψίματα δεχτ. + Φάουλ)</div>
+   <div class="card"><b>Ασίστ/Λάθη</b> = ασίστ ÷ λάθη. Πάνω από 2,0 είναι πολύ καλό για χειριστή.</div>
+   <div class="card"><b>eFG%</b> = (εύστοχα + 0,5 × εύστοχα τρίποντα) ÷ σουτ. <b>TS%</b> = πόντοι ÷ (2 × (σουτ + 0,44 × βολές)).</div>
+   <div class="card"><b>Κατοχές</b> ≈ σουτ + 0,44 × βολές − επιθ. ριμπ. + λάθη. <b>Rating</b> = πόντοι ανά 100 κατοχές.</div>
+   <div class="card"><b>xP</b> = πιθανότητα ευστοχίας × αξία σουτ (2 ή 3). <b>±xP</b> = πραγματικοί πόντοι − xP.</div>
+  </div>`)}
+  `;
+}
+const VIEWS={live:vLive,help:vHelp,shots:vShots,box:vBox,season:vSeason,roster:vRoster,data:vData};
+const route=()=>{const h=location.hash.slice(1);return VIEWS[h]?h:'live'};
+try{if(!localStorage.getItem('hoopstats-help')){localStorage.setItem('hoopstats-help','1');if(!location.hash)location.hash='help'}}catch(e){}
+function render(){
+  const r=route();header();
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+r));
+  $('#view').innerHTML=VIEWS[r]();
+  $('#fab').hidden=!(r==='live'&&undo.length);
+}
+window.addEventListener('hashchange',()=>{S.confirm=null;render();scrollTo(0,0)});
+$('#gsel').addEventListener('change',e=>{S.cur=e.target.value;S.confirm=null;undo=[];save();render()});
+$('#fab').addEventListener('click',()=>{const u=undo.pop();if(!u)return;const i=S.games.findIndex(x=>x.id===u.id);if(i>-1)S.games[i]=JSON.parse(u.snap);save();render();toast('Αναιρέθηκε')});
+
+$('#view').addEventListener('click',e=>{
+  const cv=e.target.closest('#court');
+  if(cv){const r=cv.getBoundingClientRect(),x=+((e.clientX-r.left)/r.width*15).toFixed(2),y=+((e.clientY-r.top)/r.height*10.5).toFixed(2);pend={x,y,is3:is3At(x,y)};if(S.sh.type==='rim'&&dist(x,y)>3)S.sh.type='jump';render();return}
+  const b=e.target.closest('button,tr[data-open],tr[data-hp]');if(!b)return;const d=b.dataset;
+  if(d.pl){S.sel=d.pl;S.sh.team='us';save();render();return}
+  if(d.a){doAct(d.a);return}
+  if(d.bv){S.boxView=d.bv;save();render();return}
+  if(d.flag!==undefined){G().flag=d.flag;save();render();return}
+  if(d.q){G().q=+d.q;pend=null;save();render();toast('Περίοδος: '+qName(+d.q));return}
+  if(d.sk){S.sh[d.sk]=d.sv;save();render();return}
+  if(d.shot!==undefined){if(!pend){toast('Πάτα πρώτα στο γήπεδο το σημείο');return}const made=d.shot==='1',t=S.sh;const code=t.team==='us'?(pend.is3?'3':'2')+(made?'m':'x'):(made?'o'+(pend.is3?3:2):'om'+(pend.is3?3:2));if(t.team==='us'&&!S.sel){toast('Διάλεξε πρώτα παίκτη');return}const shot={x:pend.x,y:pend.y,is3:pend.is3,made,type:t.type,cont:t.cont,sit:t.sit};pend=null;doAct(code,shot);return}
+  if(d.q2){const a=d.q2,is3=a.includes('3'),made=!a.includes('x')&&!a.startsWith('om');if(!a.startsWith('o')&&!S.sel){toast('Διάλεξε πρώτα παίκτη');return}doAct(a,{x:null,y:null,is3,made,type:S.sh.type,cont:S.sh.cont,sit:S.sh.sit});return}
+  if(d.sc){S.shSc=d.sc;save();render();return}
+  if(d.st){S.shTeam=d.st;S.shPl='';save();render();return}
+  if(d.hp){S.shPl=S.shPl===d.hp?'':d.hp;save();render();scrollTo({top:0,behavior:'smooth'});return}
+  if(d.open){S.cur=d.open;save();location.hash='box';return}
+  if(d.rm){const p=S.players.find(x=>x.id===d.rm);p.gone=true;if(S.sel===p.id)S.sel=null;save();render();toast('Αφαιρέθηκε: '+p.name);return}
+  const g=G();
+  switch(d.do){
+    case 'newgame':{const opp=$('#ngOpp').value.trim()||'Αντίπαλος';const ng={id:uid(),date:$('#ngDate').value||new Date().toISOString().slice(0,10),opp,oppPts:0,oppTO:0,ptsOffTO:0,ptsAllowedOffTO:0,flag:'',stats:{},log:[]};S.games.push(ng);S.cur=ng.id;S.sample=false;undo=[];save();location.hash='live';render();scrollTo(0,0);toast('Νέος αγώνας vs '+opp);break}
+    case 'addp':{const name=$('#npName').value.trim();if(!name){toast('Γράψε όνομα');break}S.players.push({id:uid(),num:+$('#npNum').value||0,name});save();render();$('#npNum').focus();break}
+    case 'csv':copy(csvText(g),'Αντιγράφηκε — επικόλλησε στο Excel');break;
+    case 'dlcsv':download(`boxscore_${g.date}_${g.opp}.csv`,csvText(g),'text/csv;charset=utf-8');break;
+    case 'print':try{window.print()}catch(e){toast('Η εκτύπωση δεν επιτρέπεται εδώ — άνοιξε το αρχείο της εφαρμογής')}break;
+    case 'dljson':download(`stats_${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(S),'application/json');break;
+    case 'delgame':if(S.confirm!=='del'){S.confirm='del';render();break}S.games=S.games.filter(x=>x!==g);S.cur=S.games[0]?.id||null;S.confirm=null;save();render();toast('Ο αγώνας διαγράφηκε');break;
+    case 'copy':copy(JSON.stringify(S),'Το αντίγραφο αντιγράφηκε');break;
+    case 'imp':importText($('#imp').value);break;
+    case 'wipe':if(S.confirm!=='wipe'){S.confirm='wipe';render();break}S={team:S.team,players:[],games:[],cur:null,sel:null,boxView:S.boxView,sh:S.sh};pend=null;undo=[];save();render();toast('Καθαρίστηκαν όλα');break;
+    case 'wipeg':if(S.confirm!=='wipeg'){S.confirm='wipeg';render();break}S.games=[];S.cur=null;S.sample=false;S.confirm=null;undo=[];save();render();toast('Οι αγώνες σβήστηκαν');break;
+  }
+});
+$('#view').addEventListener('change',e=>{
+  const t=e.target,d=t.dataset,g=G();
+  if(d.pid){const s=ps(g,d.pid);s[d.k]=Math.max(0,parseInt(t.value)||0);
+    const pair={p2m:'p2a',p3m:'p3a',ftm:'fta'},inv={p2a:'p2m',p3a:'p3m',fta:'ftm'};
+    if(pair[d.k]&&s[d.k]>s[pair[d.k]])s[pair[d.k]]=s[d.k];if(inv[d.k]&&s[d.k]<s[inv[d.k]])s[inv[d.k]]=s[d.k];
+    S.editOpen=true;save();render();return}
+  if(d.gf){g[d.gf]=t.type==='number'?Math.max(0,parseInt(t.value)||0):t.value;S.editOpen=true;save();render();return}
+  if(d.pe){const p=S.players.find(x=>x.id===d.pe);p[d.f]=d.f==='num'?(+t.value||0):t.value;save();header();return}
+  if(t.id==='shPl'){S.shPl=t.value;save();render();return}
+  if(t.matches('[data-team]')){S.team=t.value||'Η ομάδα μου';save();header();return}
+  if(t.id==='impf'&&t.files[0])t.files[0].text().then(importText);
+});
+$('#view').addEventListener('toggle',e=>{if(e.target.id==='editD')S.editOpen=e.target.open},true);
+$('#view').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='npName')$('[data-do=addp]').click()});
+
+function copy(txt,msg){navigator.clipboard.writeText(txt).then(()=>toast(msg),()=>{const ta=$('#exp');if(ta){ta.value=txt;ta.select()}toast('Επίλεξε το κείμενο και πάτα Ctrl+C')})}
+function importText(txt){try{const d=JSON.parse(String(txt).replace(/^﻿/,'').trim());if(!Array.isArray(d.players)||!Array.isArray(d.games))throw 0;d.games.forEach(g=>{Object.values(g.stats).forEach(s=>F.forEach(k=>s[k]=+s[k]||0));g.log=g.log||[]});d.sh=d.sh||S.sh;S=d;undo=[];pend=null;save();render();toast('Τα δεδομένα φορτώθηκαν')}catch(e){toast('Μη έγκυρο αντίγραφο')}}
+
+render();
+}
+</script>
+</body>
+</html>
